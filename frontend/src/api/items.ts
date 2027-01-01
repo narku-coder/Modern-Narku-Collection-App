@@ -99,7 +99,7 @@ export function listItems<K extends ResourceKey>(
 
   const query = sp.toString();
   return apiRequest<PaginatedResponse<ResourceItemMap[K]>>(
-    `/api/v1/${resource}${query ? `?${query}` : ""}`
+    `/api/${resource}${query ? `?${query}` : ""}`
   );
 }
 
@@ -108,7 +108,7 @@ export function createItem<K extends ResourceKey>(
   payload: CreateResourceInputMap[K],
   token: string
 ): Promise<ResourceItemMap[K]> {
-  return apiRequest<ResourceItemMap[K]>(`/api/v1/${resource}`, {
+  return apiRequest<ResourceItemMap[K]>(`/api/${resource}`, {
     method: "POST",
     body: JSON.stringify(payload),
     token,
