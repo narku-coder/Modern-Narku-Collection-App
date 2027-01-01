@@ -44,7 +44,7 @@ def global_search():
 
         if scope in ("all", "books"):
             cur.execute(
-                "SELECT book_id, title, author FROM booktable WHERE title LIKE %s",
+                "SELECT book_id, title, author FROM booktable WHERE title ILIKE %s",
                 (like,),
             )
             results["books"] = cur.fetchall()
@@ -54,7 +54,7 @@ def global_search():
                 """
                 SELECT cd_id, title, artist
                 FROM cdtable
-                WHERE title LIKE %s OR artist LIKE %s
+                WHERE title ILIKE %s OR artist ILIKE %s
                 """,
                 (like, like),
             )
