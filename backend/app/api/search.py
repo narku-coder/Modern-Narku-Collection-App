@@ -2,7 +2,7 @@ from flask import Blueprint, jsonify, request
 
 from app.db import get_connection
 
-search_bp = Blueprint("search_v1", __name__)
+search_bp = Blueprint("search", __name__)
 
 VALID_SCOPES = {"all", "books", "cds", "board_games", "video_games"}
 
