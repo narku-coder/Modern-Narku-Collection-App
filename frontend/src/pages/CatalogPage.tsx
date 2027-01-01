@@ -96,7 +96,7 @@ export function CatalogPage({ resource }: { resource: ResourceKey }) {
     setError(null);
     try {
       const res = await listItems(resource, { q: query, field, page, perPage: 25 });
-      setItems(res.items as Record<string, unknown>[]);
+      setItems(res.items as unknown as Record<string, unknown>[]);
       setMeta(res.meta);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to load catalog");
@@ -156,11 +156,11 @@ export function CatalogPage({ resource }: { resource: ResourceKey }) {
         field={field}
         fields={ui.columns}
         placeholder={`Search ${ui.label.toLowerCase()}...`}
-        onQueryChange={(val) => {
+        onQueryChange={(val: string) => {
           setQuery(val);
           setPage(1);
         }}
-        onFieldChange={(val) => {
+        onFieldChange={(val: string) => {
           setField(val);
           setPage(1);
         }}
