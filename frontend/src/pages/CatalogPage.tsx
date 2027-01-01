@@ -2,9 +2,9 @@ import { useCallback, useEffect, useState } from "react";
 import { ApiError, type PaginationMeta } from "../api/client";
 import { createItem, listItems, type ResourceKey } from "../api/items";
 import { useAuth } from "../auth/AuthContext";
-import { AddItemModal, type FormFieldSpec } from "../components/AddItemModal";
-import { ItemsTable, type TableColumn } from "../components/ItemsTable";
-import { SearchToolbar } from "../components/SearchToolbar";
+import { AddItemModal, type FormFieldSpec } from "../Components/AddItemModal";
+import { ItemsTable, type TableColumn } from "../Components/ItemsTable";
+import { SearchToolbar } from "../Components/SearchToolbar";
 
 const RESOURCE_UI: Record<
   ResourceKey,
