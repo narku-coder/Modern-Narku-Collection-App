@@ -80,11 +80,11 @@ def _list_resource(resource_key: str):
         if q:
             like = f"%{q}%"
             if field:
-                where_sql = f"{field} LIKE %s"
+                where_sql = f"{field} ILIKE %s"
                 params: tuple[Any, ...] = (like,)
             else:
                 cols = spec["search_cols"]
-                where_sql = " OR ".join(f"{col} LIKE %s" for col in cols)
+                where_sql = " OR ".join(f"{col} ILIKE %s" for col in cols)
                 params = tuple(like for _ in cols)
 
             cur.execute(
