@@ -28,5 +28,5 @@ def create_app(config_class=Config):
         return jsonify({"status": "ready"}), 200
 
     app.register_blueprint(web_bp)
-    app.register_blueprint(api_v1)
+    app.register_blueprint(api)
     return app
