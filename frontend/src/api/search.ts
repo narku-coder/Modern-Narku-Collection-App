@@ -24,5 +24,5 @@ export function searchCollection(
     q: q.trim(),
     scope,
   });
-  return apiRequest<GlobalSearchResponse>(`/api/v1/search?${sp.toString()}`);
+  return apiRequest<GlobalSearchResponse>(`/api/search?${sp.toString()}`);
 }
