@@ -5,7 +5,7 @@ from flask import Blueprint, current_app, jsonify, request
 from app.auth import require_role
 from app.db import get_connection
 
-items_bp = Blueprint("items_v1", __name__)
+items_bp = Blueprint("items", __name__)
 
 RESOURCE_SPECS: dict[str, dict[str, Any]] = {
     "books": {
