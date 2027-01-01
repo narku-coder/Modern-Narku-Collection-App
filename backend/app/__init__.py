@@ -1,5 +1,5 @@
 from flask import Flask, jsonify, request
-from .api.v1 import api_v1
+from .api import api
 from .config import Config
 from .db import ping_db
 from .web import web_bp
