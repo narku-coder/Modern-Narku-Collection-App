@@ -66,7 +66,7 @@ export function SearchPage() {
       ) : results ? (
         <div style={{ display: "grid", gap: 16 }}>
           {BUCKETS.map((bucket) => {
-            const rows = results[bucket.key] as Record<string, unknown>[];
+            const rows = results[bucket.key] as unknown as Record<string, unknown>[];
             return (
               <div key={bucket.key}>
                 <h2 style={{ fontSize: 16, marginBottom: 6 }}>
