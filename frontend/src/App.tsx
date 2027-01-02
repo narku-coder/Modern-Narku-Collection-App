@@ -240,7 +240,7 @@ export default function App() {
         sp.set("q", q.trim());
         sp.set("field", f);
       }
-      const url = ${API_BASE_URL}/api/${resource}?${sp.toString()};
+      const url = `${API_BASE_URL}/api/${resource}?${sp.toString()}`;
       const res = await fetch(url);
       const data = await parseApiJson<PaginatedResponse<Record<string, unknown>> & { message?: string }>(res, url);
       if (!res.ok) {
@@ -260,9 +260,9 @@ export default function App() {
     setError(null);
     try {
       const sp = new URLSearchParams({ q: q.trim(), scope });
-      const url = ${API_BASE_URL}/api/${resource}?${sp.toString()};
+      const url = `${API_BASE_URL}/api/search?${sp.toString()}`;
       const res = await fetch(url);
-      const data = await parseApiJson<SearchResponse & message?: string { }>(res, url);
+      const data = await parseApiJson<SearchResponse & { message?: string }>(res, url);
       if (!res.ok) {
         throw new Error(data.message || "Search request failed");
       }
@@ -317,7 +317,7 @@ export default function App() {
     }
 
     try {
-      const url = ${API_BASE_URL}/api/${route};
+      const url = `${API_BASE_URL}/api/${route}`;
       const res = await fetch(url, {
         method: "POST",
         headers: {
