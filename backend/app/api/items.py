@@ -1,6 +1,8 @@
 from typing import Any
 
 from flask import Blueprint, current_app, jsonify, request
+from psycopg import sql
+from psycopg.rows import dict_row
 
 from app.auth import require_role
 from app.db import get_connection
@@ -47,6 +49,15 @@ RESOURCE_SPECS: dict[str, dict[str, Any]] = {
 }
 
 
+def _schema_ident() -> sql.Identifier:
+    schema = str(current_app.config.get("DB_SCHEMA") or "sql381577").strip()
+    return sql.Identifier(schema)
+
+
+def _table_ident(table: str) -> sql.Composed:
+    return sql.SQL("{}.{}").format(_schema_ident(), sql.Identifier(table))
+
+
 def _parse_pagination() -> tuple[int | None, int | None, str | None]:
     default_per_page = current_app.config.get("DEFAULT_PER_PAGE", 25)
     max_per_page = current_app.config.get("MAX_PER_PAGE", 100)
@@ -71,51 +82,59 @@ def _list_resource(resource_key: str):
     field = requested_field if requested_field in spec["allowed_fields"] else None
     offset = (page - 1) * per_page
 
+    table_sql = _table_ident(spec["table"])
+    id_sql = sql.Identifier(spec["id_col"])
+
     conn = None
-    cur = None
     try:
         conn = get_connection()
-        cur = conn.cursor(dictionary=True, buffered=True)
+        with conn.cursor(row_factory=dict_row) as cur:
+            if q:
+                like = f"%{q}%"
+                if field:
+                    where_sql = sql.SQL("{} ILIKE %s").format(sql.Identifier(field))
+                    params: list[Any] = [like]
+                else:
+                    cols = spec["search_cols"]
+                    where_sql = sql.SQL(" OR ").join(
+                        sql.SQL("{} ILIKE %s").format(sql.Identifier(col)) for col in cols
+                    )
+                    params = [like for _ in cols]
 
-        if q:
-            like = f"%{q}%"
-            if field:
-                where_sql = f"{field} ILIKE %s"
-                params: tuple[Any, ...] = (like,)
+                cur.execute(
+                    sql.SQL("SELECT COUNT(*) AS total FROM {} WHERE {}").format(table_sql, where_sql),
+                    params,
+                )
+                total = int(cur.fetchone()["total"])
+
+                cur.execute(
+                    sql.SQL(
+                        """
+                        SELECT * FROM {}
+                        WHERE {}
+                        ORDER BY {} ASC
+                        LIMIT %s OFFSET %s
+                        """
+                    ).format(table_sql, where_sql, id_sql),
+                    [*params, per_page, offset],
+                )
             else:
-                cols = spec["search_cols"]
-                where_sql = " OR ".join(f"{col} ILIKE %s" for col in cols)
-                params = tuple(like for _ in cols)
+                cur.execute(sql.SQL("SELECT COUNT(*) AS total FROM {}").format(table_sql))
+                total = int(cur.fetchone()["total"])
 
-            cur.execute(
-                f"SELECT COUNT(*) AS total FROM {spec['table']} WHERE {where_sql}",
-                params,
-            )
-            total = cur.fetchone()["total"]
+                cur.execute(
+                    sql.SQL(
+                        """
+                        SELECT * FROM {}
+                        ORDER BY {} ASC
+                        LIMIT %s OFFSET %s
+                        """
+                    ).format(table_sql, id_sql),
+                    [per_page, offset],
+                )
 
-            cur.execute(
-                f"""
-                SELECT * FROM {spec['table']}
-                WHERE {where_sql}
-                ORDER BY {spec['id_col']} ASC
-                LIMIT %s OFFSET %s
-                """,
-                params + (per_page, offset),
-            )
-        else:
-            cur.execute(f"SELECT COUNT(*) AS total FROM {spec['table']}")
-            total = cur.fetchone()["total"]
+            rows = cur.fetchall()
 
-            cur.execute(
-                f"""
-                SELECT * FROM {spec['table']}
-                ORDER BY {spec['id_col']} ASC
-                LIMIT %s OFFSET %s
-                """,
-                (per_page, offset),
-            )
-
-        rows = cur.fetchall()
         return (
             jsonify(
                 {
@@ -133,17 +152,25 @@ def _list_resource(resource_key: str):
             200,
         )
     finally:
-        if cur is not None:
-            cur.close()
         if conn is not None:
             conn.close()
+
+
+def _normalize_value(col: str, raw: Any) -> Any:
+    if raw is None:
+        return None
+    if col.startswith("year_"):
+        text = str(raw).strip()
+        return int(text) if text else None
+    text = str(raw).strip()
+    return text if text else None
 
 
 def _create_resource(resource_key: str):
     spec = RESOURCE_SPECS[resource_key]
     data = request.get_json(silent=True) or {}
 
-    missing = [col for col in spec["required_fields"] if not (str(data.get(col) or "").strip())]
+    missing = [col for col in spec["required_fields"] if not str(data.get(col) or "").strip()]
     if missing:
         return (
             jsonify(
@@ -156,24 +183,28 @@ def _create_resource(resource_key: str):
         )
 
     cols = spec["insert_cols"]
-    values = tuple(
-        (str(data.get(col)).strip() if data.get(col) is not None and str(data.get(col)).strip() != "" else None)
-        for col in cols
-    )
-    placeholders = ", ".join(["%s"] * len(cols))
+    values = tuple(_normalize_value(col, data.get(col)) for col in cols)
+
+    table_sql = _table_ident(spec["table"])
+    cols_sql = sql.SQL(", ").join(sql.Identifier(col) for col in cols)
+    placeholders = sql.SQL(", ").join(sql.Placeholder() for _ in cols)
+    id_sql = sql.Identifier(spec["id_col"])
 
     conn = None
-    cur = None
     try:
         conn = get_connection()
-        cur = conn.cursor()
-        cur.execute(
-            f"INSERT INTO {spec['table']} ({', '.join(cols)}) VALUES ({placeholders})",
-            values,
-        )
+        with conn.cursor() as cur:
+            cur.execute(
+                sql.SQL("INSERT INTO {} ({}) VALUES ({}) RETURNING {}").format(
+                    table_sql, cols_sql, placeholders, id_sql
+                ),
+                values,
+            )
+            row = cur.fetchone()
         conn.commit()
-        new_id = getattr(cur, "lastrowid", None)
+        new_id = row[0] if row else None
         created = {col: val for col, val in zip(cols, values)}
+        created[spec["id_col"]] = new_id
         created["id"] = new_id
         return jsonify(created), 201
     except Exception:
@@ -181,8 +212,6 @@ def _create_resource(resource_key: str):
             conn.rollback()
         raise
     finally:
-        if cur is not None:
-            cur.close()
         if conn is not None:
             conn.close()
 
@@ -237,4 +266,3 @@ def video_games_collection():
 @require_role("curator", "admin")
 def video_games_create():
     return _create_resource("video-games")
-
