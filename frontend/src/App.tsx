@@ -28,6 +28,36 @@ interface SearchResponse {
   };
 }
 
+interface RecentItem {
+  id: number | string;
+  title: string;
+  creator: string;
+}
+
+interface StatsResponse {
+  total_items: number;
+  counts: {
+    books: number;
+    cds: number;
+    board_games: number;
+    video_games: number;
+  };
+  recent: {
+    books: RecentItem[];
+    cds: RecentItem[];
+    board_games: RecentItem[];
+    video_games: RecentItem[];
+  };
+}
+
+class ApiError extends Error {
+  status: number;
+  constructor(message: string, status: number) {
+    super(message);
+    this.status = status;
+  }
+}
+
 const TOKEN_STORAGE_KEY = "narku_collection_jwt";
 const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL || "").replace(/\/+$/, "");
 const ROUTE_CONFIG: Record<
@@ -322,18 +352,23 @@ export default function App() {
   }, [token, authHeaders, handleLogout]);
 
   useEffect(() => {
-    if (route === "search") {
-      const handle = window.setTimeout(() => {
-        void fetchSearch(query, searchScope);
-      }, 250);
-      return () => window.clearTimeout(handle);
-    }
+  if (!token) return;
+  if (route === "home") {
+    void fetchStats();
+    return;
+  }
+  if (route === "search") {
     const handle = window.setTimeout(() => {
-      void fetchCatalog(route, page, query, field);
-    }, 200);
+      void fetchSearch(query, searchScope);
+    }, 250);
     return () => window.clearTimeout(handle);
-  }, [token, route, page, query, field, searchScope, fetchStats, fetchCatalog, fetchSearch]);
-
+  }
+  const handle = window.setTimeout(() => {
+    void fetchCatalog(route, page, query, field);
+  }, 200);
+  return () => window.clearTimeout(handle);
+}, [token, route, page, query, field, searchScope, fetchStats, fetchCatalog, fetchSearch])
+  
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
@@ -394,7 +429,7 @@ export default function App() {
         headers: {
           "Content-Type": "application/json",
           ...authHeaders,
-        }
+        },
         body: JSON.stringify(payload),
       });
       const data = await parseApiJson<{ message?: string }>(res, url);
