@@ -16,7 +16,7 @@ def _validate_ident(name: str, label: str = "identifier") -> str:
 
 
 def _get_schema(cfg: dict[str, Any]) -> str:
-    schema = str(cfg.get("DB_SCHEMA") or "sql381577").strip()
+    schema = str(cfg.get("DB_SCHEMA") or "sql3813577").strip()
     return _validate_ident(schema, "schema")
 
 
