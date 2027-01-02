@@ -28,7 +28,7 @@ class Config:
     DB_NAME = os.getenv("DB_NAME", "")
     DB_USER = os.getenv("DB_USER", "")
     DB_PASSWORD = os.getenv("DB_PASSWORD", "")
-    DB_SCHEMA = os.getenv("DB_SCHEMA", "sql381577")
+    DB_SCHEMA = os.getenv("DB_SCHEMA", "sql3813577")
 
     # Pagination defaults
     DEFAULT_PER_PAGE = int(os.getenv("DEFAULT_PER_PAGE", "25"))
