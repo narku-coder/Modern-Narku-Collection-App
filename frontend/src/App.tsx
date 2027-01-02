@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 
 type ResourceKey = "books" | "cds" | "board-games" | "video-games";
-type RouteMode = ResourceKey | "search";
+type RouteMode = "home" | ResourceKey | "search";
 
 interface Meta {
   page: number;
@@ -155,6 +155,7 @@ async function parseApiJson<T>(res: Response, url: string): Promise<T> {
 function parseRouteFromLocation(): RouteMode {
   const pathname = window.location.pathname.replace(/\/+$/, "") || "/books";
   if (pathname === "/search") return "search";
+  if (pathname === "/" || pathname === "") return "home";
   if (pathname === "/cds") return "cds";
   if (pathname === "/board-games" || pathname === "/boardGames") return "board-games";
   if (pathname === "/video-games" || pathname === "/videoGames") return "video-games";
@@ -189,6 +190,13 @@ export default function App() {
   const [tokenDraft, setTokenDraft] = useState<string>(() => localStorage.getItem(TOKEN_STORAGE_KEY) || "");
   const [showTokenPanel, setShowTokenPanel] = useState(false);
 
+   // Login state
+  const [loginUser, setLoginUser] = useState("");
+  const [loginPass, setLoginPass] = useState("");
+
+  // Dashboard state
+  const [stats, setStats] = useState<StatsResponse | null>(null);
+  
   // Catalog state
   const [items, setItems] = useState<Record<string, unknown>[]>([]);
   const [meta, setMeta] = useState<Meta>({ page: 1, per_page: 25, total: 0 });
@@ -210,6 +218,18 @@ export default function App() {
   const role = useMemo(() => decodeJwtRole(token || null), [token]);
   const canWrite = role === "curator" || role === "admin";
 
+  const handleLogout = useCallback(() => {
+    localStorage.removeItem(TOKEN_STORAGE_KEY);
+    setToken("");
+    setItems([]);
+    setStats(null);
+    setSearchResults(null);
+    setShowAddForm(false);
+    setDraftItem({});
+    setError(null);
+    setNotice(null);
+  }, []);
+
   const navigate = useCallback((nextRoute: RouteMode) => {
     const targetPath = nextRoute === "search" ? "/search" : ROUTE_CONFIG[nextRoute].path;
     if (window.location.pathname !== targetPath) {
@@ -230,7 +250,34 @@ export default function App() {
     window.addEventListener("popstate", onPopState);
     return () => window.removeEventListener("popstate", onPopState);
   }, []);
+  
+  const authHeaders = useMemo(
+    () => (token ? { Authorization: `Bearer ${token}` } : {}),
+    [token]
+  );
 
+  const fetchStats = useCallback(async () => {
+    if (!token) return;
+    setLoading(true);
+    setError(null);
+    try {
+      const url = `${API_BASE_URL}/api/stats`;
+      const res = await fetch(url, { headers: authHeaders });
+      const data = await parseApiJson<StatsResponse>(res, url);
+      setStats(data);
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 401) {
+        handleLogout();
+        setError("Session expired. Please sign in again.");
+        return;
+      }
+      setError(err instanceof Error ? err.message : "Failed to load dashboard stats");
+    } finally {
+      setLoading(false);
+    }
+  }, [token, authHeaders, handleLogout]);
+
+  
   const fetchCatalog = useCallback(async (resource: ResourceKey, p: number, q: string, f: string) => {
     setLoading(true);
     setError(null);
@@ -253,7 +300,7 @@ export default function App() {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [token, authHeaders, handleLogout]);
 
   const fetchSearch = useCallback(async (q: string, scope: string) => {
     setLoading(true);
@@ -272,7 +319,7 @@ export default function App() {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [token, authHeaders, handleLogout]);
 
   useEffect(() => {
     if (route === "search") {
@@ -285,8 +332,32 @@ export default function App() {
       void fetchCatalog(route, page, query, field);
     }, 200);
     return () => window.clearTimeout(handle);
-  }, [route, page, query, field, searchScope, fetchCatalog, fetchSearch]);
+  }, [token, route, page, query, field, searchScope, fetchStats, fetchCatalog, fetchSearch]);
 
+  const handleLogin = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError(null);
+    setNotice(null);
+    setLoading(true);
+    try {
+      const url = `${API_BASE_URL}/api/auth/login`;
+      const res = await fetch(url, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ username: loginUser.trim(), password: loginPass }),
+      });
+      const data = await parseApiJson<{ token: string; message?: string }>(res, url);
+      localStorage.setItem(TOKEN_STORAGE_KEY, data.token);
+      setToken(data.token);
+      setLoginPass("");
+      navigate("home");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Login failed");
+    } finally {
+      setLoading(false);
+    }
+  };
+  
   const handleSaveToken = () => {
     const trimmed = tokenDraft.trim();
     if (trimmed) {
@@ -301,7 +372,7 @@ export default function App() {
 
   const handleCreateItem = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (route === "search") return;
+    if (route === "home" || route === "search") return;
     const spec = ROUTE_CONFIG[route];
     setError(null);
     setNotice(null);
@@ -322,8 +393,8 @@ export default function App() {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          ...(token ? { Authorization: `Bearer ${token}` } : {}),
-        },
+          ...authHeaders,
+        }
         body: JSON.stringify(payload),
       });
       const data = await parseApiJson<{ message?: string }>(res, url);
@@ -335,45 +406,100 @@ export default function App() {
       setShowAddForm(false);
       await fetchCatalog(route, page, query, field);
     } catch (err) {
+      if (err instanceof ApiError && err.status === 401) {
+        handleLogout();
+        setError("Session expired. Please sign in again.");
+        return;
+      }
       setError(err instanceof Error ? err.message : "Failed to create item");
     }
   };
 
+  if (!token) {
+    return (
+      <div
+        style={{
+          maxWidth: 400,
+          margin: "80px auto",
+          padding: 24,
+          border: "1px solid #ddd",
+          borderRadius: 8,
+          fontFamily: "system-ui, sans-serif",
+        }}
+      >
+        <h1 style={{ marginTop: 0, fontSize: 24 }}>Narku Collection</h1>
+        <p style={{ color: "#555", fontSize: 14, marginBottom: 16 }}>
+          Sign in to view and manage the collection.
+        </p>
+
+        {error && (
+          <div
+            style={{
+              padding: 10,
+              background: "#fdf0f0",
+              border: "1px solid #e09b9b",
+              marginBottom: 12,
+              fontSize: 14,
+            }}
+          >
+            {error}
+          </div>
+        )}
+
+        <form onSubmit={handleLogin} style={{ display: "grid", gap: 12 }}>
+          <label style={{ display: "flex", flexDirection: "column", gap: 4, fontSize: 14 }}>
+            Username
+            <input
+              type="text"
+              required
+              autoComplete="username"
+              value={loginUser}
+              onChange={(e) => setLoginUser(e.target.value)}
+              style={{ padding: 8 }}
+            />
+          </label>
+          <label style={{ display: "flex", flexDirection: "column", gap: 4, fontSize: 14 }}>
+            Password
+            <input
+              type="password"
+              required
+              autoComplete="current-password"
+              value={loginPass}
+              onChange={(e) => setLoginPass(e.target.value)}
+              style={{ padding: 8 }}
+            />
+          </label>
+          <button type="submit" disabled={loading} style={{ padding: 10, fontWeight: 600 }}>
+            {loading ? "Signing in..." : "Sign In"}
+          </button>
+        </form>
+      </div>
+    );
+  }
   const totalPages = Math.max(1, Math.ceil((meta.total || 0) / (meta.per_page || 25)));
 
-  return (
+   return (
     <div style={{ maxWidth: 1040, margin: "0 auto", padding: "24px 16px", fontFamily: "system-ui, sans-serif" }}>
-      <header style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", gap: 12, marginBottom: 16 }}>
+      <header style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", alignItems: "center", gap: 12, marginBottom: 16 }}>
         <div>
           <h1 style={{ margin: 0, fontSize: 24 }}>Narku Collection</h1>
           <p style={{ margin: "4px 0 0", color: "#555", fontSize: 14 }}>
-            Role: <strong>{role || "guest"}</strong>
+            Signed in{username ? ` as ${username}` : ""} ({role || "reader"})
           </p>
         </div>
-        <button type="button" onClick={() => setShowTokenPanel((v) => !v)}>
-          {showTokenPanel ? "Hide Token" : "Auth Token"}
+        <button type="button" onClick={handleLogout}>
+          Sign Out
         </button>
       </header>
 
-      {showTokenPanel && (
-        <section style={{ border: "1px solid #ccc", padding: 12, borderRadius: 6, marginBottom: 16 }}>
-          <label style={{ display: "block", fontSize: 13, marginBottom: 6 }}>
-            Bearer JWT (curator/admin role required for POST)
-          </label>
-          <div style={{ display: "flex", gap: 8 }}>
-            <input
-              type="password"
-              value={tokenDraft}
-              onChange={(e) => setTokenDraft(e.target.value)}
-              placeholder="eyJ..."
-              style={{ flex: 1, padding: 8 }}
-            />
-            <button type="button" onClick={handleSaveToken}>Save</button>
-          </div>
-        </section>
-      )}
-
       <nav style={{ display: "flex", flexWrap: "wrap", gap: 8, marginBottom: 16 }}>
+        <button
+          type="button"
+          onClick={() => navigate("home")}
+          style={{ fontWeight: route === "home" ? 700 : 400 }}
+        >
+          Home
+        </button>
         {(Object.keys(ROUTE_CONFIG) as ResourceKey[]).map((key) => (
           <button
             key={key}
@@ -393,10 +519,99 @@ export default function App() {
         </button>
       </nav>
 
-      {notice && <div style={{ padding: 10, background: "#eef8f0", border: "1px solid #9bd1a8", marginBottom: 12 }}>{notice}</div>}
-      {error && <div style={{ padding: 10, background: "#fdf0f0", border: "1px solid #e09b9b", marginBottom: 12 }}>{error}</div>}
+      {notice && (
+        <div style={{ padding: 10, background: "#eef8f0", border: "1px solid #9bd1a8", marginBottom: 12 }}>
+          {notice}
+        </div>
+      )}
+      {error && (
+        <div style={{ padding: 10, background: "#fdf0f0", border: "1px solid #e09b9b", marginBottom: 12 }}>
+          {error}
+        </div>
+      )}
 
-      {route === "search" ? (
+      {route === "home" ? (
+        <section style={{ display: "grid", gap: 20 }}>
+          {loading && !stats ? (
+            <p>Loading dashboard...</p>
+          ) : stats ? (
+            <>
+              <div
+                style={{
+                  display: "grid",
+                  gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))",
+                  gap: 12,
+                }}
+              >
+                {[
+                  { label: "Total Items", value: stats.total_items, target: null },
+                  { label: "Books", value: stats.counts.books, target: "books" as RouteMode },
+                  { label: "CDs", value: stats.counts.cds, target: "cds" as RouteMode },
+                  { label: "Board Games", value: stats.counts.board_games, target: "board-games" as RouteMode },
+                  { label: "Video Games", value: stats.counts.video_games, target: "video-games" as RouteMode },
+                ].map((card) => (
+                  <div
+                    key={card.label}
+                    onClick={() => card.target && navigate(card.target)}
+                    style={{
+                      border: "1px solid #ddd",
+                      borderRadius: 8,
+                      padding: 16,
+                      cursor: card.target ? "pointer" : "default",
+                      background: "#fafafa",
+                    }}
+                  >
+                    <div style={{ fontSize: 13, color: "#666" }}>{card.label}</div>
+                    <div style={{ fontSize: 28, fontWeight: 700, marginTop: 4 }}>{card.value}</div>
+                  </div>
+                ))}
+              </div>
+
+              <div
+                style={{
+                  display: "grid",
+                  gridTemplateColumns: "repeat(auto-fit, minmax(260px, 1fr))",
+                  gap: 16,
+                }}
+              >
+                {(
+                  [
+                    { key: "books", label: "Recent Books", target: "books" },
+                    { key: "cds", label: "Recent CDs", target: "cds" },
+                    { key: "board_games", label: "Recent Board Games", target: "board-games" },
+                    { key: "video_games", label: "Recent Video Games", target: "video-games" },
+                  ] as const
+                ).map(({ key, label, target }) => (
+                  <div key={key} style={{ border: "1px solid #e0e0e0", borderRadius: 8, padding: 14 }}>
+                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 8 }}>
+                      <h2 style={{ fontSize: 15, margin: 0 }}>{label}</h2>
+                      <button
+                        type="button"
+                        onClick={() => navigate(target)}
+                        style={{ fontSize: 12, padding: "4px 8px" }}
+                      >
+                        View all
+                      </button>
+                    </div>
+                    {stats.recent[key].length === 0 ? (
+                      <p style={{ color: "#666", fontSize: 13, margin: 0 }}>No entries yet.</p>
+                    ) : (
+                      <ul style={{ margin: 0, paddingLeft: 18, fontSize: 14, display: "grid", gap: 4 }}>
+                        {stats.recent[key].map((item) => (
+                          <li key={`${key}-${item.id}`}>
+                            <strong>{item.title}</strong>
+                            {item.creator ? ` — ${item.creator}` : ""}
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </div>
+                ))}
+              </div>
+            </>
+          ) : null}
+        </section>
+      ) : route === "search" ? (
         <section>
           <div style={{ display: "flex", gap: 8, marginBottom: 16 }}>
             <input
