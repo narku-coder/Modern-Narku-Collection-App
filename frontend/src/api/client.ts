@@ -72,6 +72,3 @@ export async function apiRequest<T>(
   }
   return JSON.parse(text) as T;
 }
-
-  return payload as T;
-}
