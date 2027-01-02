@@ -42,17 +42,17 @@ export interface ApiRequestOptions extends Omit<RequestInit, "headers"> {
   headers?: Record<string, string>;
 }
 
-const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL || "").replace(/\/+$/, "");
+const rawBase = import.meta.env.VITE_API_BASE_URL ?? "";
+const API_BASE = rawBase.replace(/\/+$/, "");
 
 export async function apiRequest<T>(
   path: string,
-  options: ApiRequestOptions = {}
+  options: RequestInit & { token?: string } = {}
 ): Promise<T> {
   const { token, headers, ...rest } = options;
-  const normalizedPath = path.startsWith("/") ? path : `/${path}`;
-  const url = `${API_BASE_URL}${normalizedPath}`;
+  const url = `${API_BASE}${path.startsWith("/") ? path : `/${path}`}`;
 
-  const response = await fetch(url, {
+  const res = await fetch(url, {
     ...rest,
     headers: {
       "Content-Type": "application/json",
@@ -61,14 +61,17 @@ export async function apiRequest<T>(
     },
   });
 
-  const contentType = response.headers.get("content-type") || "";
-  const payload = contentType.includes("application/json")
-    ? await response.json().catch(() => ({}))
-    : await response.text().catch(() => "");
+  const contentType = res.headers.get("content-type") || "";
+  const text = await res.text();
 
-  if (!response.ok) {
-    throw new ApiError(response.status, payload);
+  if (!res.ok) {
+    throw new Error(`HTTP ${res.status} from ${url}: ${text.slice(0, 200)}`);
   }
+  if (!contentType.includes("application/json")) {
+    throw new Error(`Expected JSON from ${url}, got ${contentType}: ${text.slice(0, 120)}`);
+  }
+  return JSON.parse(text) as T;
+}
 
   return payload as T;
 }
