@@ -2,6 +2,7 @@ from flask import Blueprint, current_app, jsonify, request
 from psycopg import sql
 from psycopg.rows import dict_row
 
+from app.auth import require_role
 from app.db import get_connection
 
 search_bp = Blueprint("search", __name__)
@@ -15,6 +16,7 @@ def _table_ident(table: str) -> sql.Composed:
 
 
 @search_bp.route("/search", methods=["GET", "OPTIONS"])
+@require_role("reader", "curator", "admin")
 def global_search():
     if request.method == "OPTIONS":
         return ("", 204)
