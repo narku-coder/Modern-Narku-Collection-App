@@ -7,7 +7,6 @@ from .web import web_bp
 def create_app(config_class=Config):
     app = Flask(__name__, template_folder="../templates")
     app.config.from_object(config_class)
-
     @app.after_request
     def apply_cors_headers(response):
         origin = request.headers.get("Origin", "")
@@ -29,4 +28,5 @@ def create_app(config_class=Config):
 
     app.register_blueprint(web_bp)
     app.register_blueprint(api)
+    app.register_blueprint(auth.bp)
     return app
