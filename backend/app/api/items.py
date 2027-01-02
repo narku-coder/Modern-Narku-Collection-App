@@ -217,6 +217,7 @@ def _create_resource(resource_key: str):
 
 
 @items_bp.route("/books", methods=["GET", "OPTIONS"])
+@require_role("reader", "curator", "admin")
 def books_collection():
     if request.method == "OPTIONS":
         return ("", 204)
@@ -230,6 +231,7 @@ def books_create():
 
 
 @items_bp.route("/cds", methods=["GET", "OPTIONS"])
+@require_role("reader", "curator", "admin")
 def cds_collection():
     if request.method == "OPTIONS":
         return ("", 204)
@@ -237,12 +239,13 @@ def cds_collection():
 
 
 @items_bp.post("/cds")
-@require_role("curator", "admin")
+@require_role("reader", "curator", "admin")
 def cds_create():
     return _create_resource("cds")
 
 
 @items_bp.route("/board-games", methods=["GET", "OPTIONS"])
+@require_role("reader", "curator", "admin")
 def board_games_collection():
     if request.method == "OPTIONS":
         return ("", 204)
@@ -250,7 +253,7 @@ def board_games_collection():
 
 
 @items_bp.post("/board-games")
-@require_role("curator", "admin")
+@require_role("reader", "curator", "admin")
 def board_games_create():
     return _create_resource("board-games")
 
