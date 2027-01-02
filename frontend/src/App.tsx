@@ -228,7 +228,7 @@ export default function App() {
         sp.set("q", q.trim());
         sp.set("field", f);
       }
-      const res = await fetch(`/api/v1/${resource}?${sp.toString()}`);
+      const res = await fetch(`/api/${resource}?${sp.toString()}`);
       const data = (await res.json()) as PaginatedResponse<Record<string, unknown>> & { message?: string };
       if (!res.ok) {
         throw new Error(data.message || `Failed to load ${resource}`);
@@ -247,7 +247,7 @@ export default function App() {
     setError(null);
     try {
       const sp = new URLSearchParams({ q: q.trim(), scope });
-      const res = await fetch(`/api/v1/search?${sp.toString()}`);
+      const res = await fetch(`/api/search?${sp.toString()}`);
       const data = (await res.json()) as SearchResponse & { message?: string };
       if (!res.ok) {
         throw new Error(data.message || "Search request failed");
@@ -303,7 +303,7 @@ export default function App() {
     }
 
     try {
-      const res = await fetch(`/api/v1/${route}`, {
+      const res = await fetch(`/api/${route}`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
