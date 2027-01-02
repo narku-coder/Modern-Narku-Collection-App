@@ -29,7 +29,7 @@ interface SearchResponse {
 }
 
 const TOKEN_STORAGE_KEY = "narku_collection_jwt";
-
+const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL || "").replace(/\/+$/, "");
 const ROUTE_CONFIG: Record<
   ResourceKey,
   {
@@ -140,6 +140,18 @@ const ROUTE_CONFIG: Record<
   },
 };
 
+async function parseApiJson<T>(res: Response, url: string): Promise<T> {
+  const contentType = res.headers.get("content-type") || "";
+  const raw = await res.text();
+  if (!res.ok) {
+    throw new Error(`HTTP ${res.status} from ${url}: ${raw.slice(0, 160)}`);
+  }
+  if (!contentType.includes("application/json")) {
+    throw new Error(`Expected JSON from ${url}, got ${contentType || "unknown"}`);
+  }
+  return JSON.parse(raw) as T;
+}
+
 function parseRouteFromLocation(): RouteMode {
   const pathname = window.location.pathname.replace(/\/+$/, "") || "/books";
   if (pathname === "/search") return "search";
@@ -228,8 +240,9 @@ export default function App() {
         sp.set("q", q.trim());
         sp.set("field", f);
       }
-      const res = await fetch(`/api/${resource}?${sp.toString()}`);
-      const data = (await res.json()) as PaginatedResponse<Record<string, unknown>> & { message?: string };
+      const url = ${API_BASE_URL}/api/${resource}?${sp.toString()};
+      const res = await fetch(url);
+      const data = await parseApiJson<PaginatedResponse<Record<string, unknown>> & { message?: string }>(res, url);
       if (!res.ok) {
         throw new Error(data.message || `Failed to load ${resource}`);
       }
@@ -247,8 +260,9 @@ export default function App() {
     setError(null);
     try {
       const sp = new URLSearchParams({ q: q.trim(), scope });
-      const res = await fetch(`/api/search?${sp.toString()}`);
-      const data = (await res.json()) as SearchResponse & { message?: string };
+      const url = ${API_BASE_URL}/api/${resource}?${sp.toString()};
+      const res = await fetch(url);
+      const data = await parseApiJson<SearchResponse & message?: string { }>(res, url);
       if (!res.ok) {
         throw new Error(data.message || "Search request failed");
       }
@@ -303,7 +317,8 @@ export default function App() {
     }
 
     try {
-      const res = await fetch(`/api/${route}`, {
+      const url = ${API_BASE_URL}/api/${route};
+      const res = await fetch(url, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -311,7 +326,7 @@ export default function App() {
         },
         body: JSON.stringify(payload),
       });
-      const data = (await res.json()) as { message?: string };
+      const data = await parseApiJson<{ message?: string }>(res, url);
       if (!res.ok) {
         throw new Error(data.message || `Request failed (${res.status})`);
       }
